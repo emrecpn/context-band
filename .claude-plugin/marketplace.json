@@ -1,0 +1,13 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "context-band",
+  "description": "A band that shows what each model call re-reads, and a one-press handover to a clean session",
+  "owner": { "name": "emrecpn" },
+  "plugins": [
+    {
+      "name": "context-band",
+      "description": "Context re-read band + handover note and clean session button",
+      "source": "./"
+    }
+  ]
+}

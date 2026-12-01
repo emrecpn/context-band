@@ -1,0 +1,11 @@
+{
+  "name": "context-band",
+  "version": "0.1.0",
+  "description": "A band showing how much context every turn re-reads, and a button that writes a handover note and opens a clean session",
+  "author": {
+    "name": "emrecpn"
+  },
+  "license": "MIT",
+  "repository": "https://github.com/emrecpn/context-band",
+  "types": "./types/index.d.ts"
+}
