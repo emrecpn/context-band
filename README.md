@@ -2,6 +2,8 @@
 
 A small Claude Code mod that tells you when a long session has become expensive, and moves you to a clean one with one press.
 
+A 15-second look: [promo/context-band-promo.mp4](promo/context-band-promo.mp4) (drawn in code, source in `promo/promo.html`).
+
 ## Why
 
 Every model call re-reads the whole conversation. Late in a long session that is 300K+ tokens per call, and one message of yours usually makes many calls (each tool use is one). Reading from the cache is cheap (0.1× the input price), but it adds up fast, and if you step away for over an hour the cache expires and the next call rewrites all of it at 2×.

@@ -1,0 +1,221 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:#faf9f5;overflow:hidden}canvas{display:block;margin:auto;max-width:100vw;max-height:100vh}</style>
+</head><body>
+<canvas id="c"></canvas>
+<script>
+const W = 1920, H = 1080, FPS = 30, DURATION = 15;
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const ctx = cv.getContext('2d');
+
+const SANS = "-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif";
+const MONO = "'SF Mono', Menlo, Monaco, monospace";
+const C = { paper:'#faf9f5', ink:'#1f1e1d', mute:'#87867f', line:'#e8e6dc', card:'#ffffff',
+  ok:'#2e7d32', warn:'#a86400', bad:'#c62828', track:'rgba(31,30,29,.08)', accent:'#c96442' };
+
+// ---------- utils ----------
+const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x));
+const lerp=(a,b,p)=>a+(b-a)*p;
+const seg=(t,a,b)=>clamp((t-a)/(b-a));
+const E={ inOut:p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2, out:p=>1-Math.pow(1-p,3),
+  back:p=>{const c1=1.70158,c3=c1+1;return 1+c3*Math.pow(p-1,3)+c1*Math.pow(p-1,2)},
+  in:p=>p*p*p };
+const fmtK=n=>`${Math.round(n/1000)}K`;
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r)}
+
+// ---------- plan as data ----------
+const START=80000;
+const PER_MSG=5;
+// context of the first session over time
+function ctxA(t){ return lerp(START, 272000, E.inOut(seg(t,3.4,7.0))) }
+const breakEven=x=>x>1?Math.ceil((x+20)/(x-1)):Infinity;
+function advice(ratio){
+  const n=breakEven(ratio), msgs=Math.max(1,Math.ceil(n/PER_MSG));
+  const r=ratio.toFixed(1), left=Number.isFinite(n)&&msgs<=20?` · pays off if ${msgs}+ more message${msgs===1?'':'s'}`:'';
+  if(Number.isFinite(n)&&msgs<=2) return {text:`Switch soon ${r}×${left}`, tone:C.bad};
+  if(Number.isFinite(n)&&msgs<=5) return {text:`Borderline ${r}×${left}`, tone:C.warn};
+  return {text:`Keep going ${r}×${left}`, tone:C.ok};
+}
+
+// ---------- static layers ----------
+const grid=new OffscreenCanvas(W+80,H+80); {
+  const g=grid.getContext('2d'); g.fillStyle='rgba(31,30,29,.09)';
+  for(let y=0;y<H+80;y+=40) for(let x=0;x<W+80;x+=40){g.beginPath();g.arc(x,y,1.6,0,6.283);g.fill()}
+}
+const shadow=new OffscreenCanvas(1400,820); {
+  const s=shadow.getContext('2d'); s.filter='blur(28px)'; s.fillStyle='rgba(31,30,29,.16)';
+  s.beginPath(); s.roundRect(60,70,1280,680,28); s.fill();
+}
+
+// ---------- the app window (mid layer) ----------
+// draws an app window at its own origin: 1280x680
+function drawWindow(t, s){ // s: {ctx, title, msgs, press, pressed}
+  ctx.drawImage(shadow,-60,-50);
+  ctx.fillStyle=C.card; rr(0,0,1280,680,22); ctx.fill();
+  ctx.strokeStyle=C.line; ctx.lineWidth=2; ctx.stroke();
+  // title bar
+  ['#ec6a5e','#f4bf4f','#61c554'].forEach((c,i)=>{ctx.fillStyle=c;ctx.beginPath();ctx.arc(34+i*26,32,8,0,6.283);ctx.fill()});
+  ctx.fillStyle=C.mute; ctx.font=`500 20px ${SANS}`; ctx.textAlign='center'; ctx.fillText(s.title,640,39); ctx.textAlign='left';
+  ctx.strokeStyle=C.line; ctx.beginPath(); ctx.moveTo(0,64); ctx.lineTo(1280,64); ctx.stroke();
+  // conversation lines (greyed placeholders that grow with context)
+  const lines=s.lines;
+  for(let i=0;i<lines;i++){
+    const y=100+i*34; if(y>330) break;
+    const w=[620,880,540,760,690,820,480][i%7]*(i%2?0.8:1);
+    ctx.fillStyle=i%2?'rgba(31,30,29,.07)':'rgba(201,100,66,.10)';
+    rr(i%2?60:1220-w*0.55,y,w*0.55,18,9); ctx.fill();
+  }
+  // band
+  drawBand(t,s);
+  // prompt box
+  ctx.fillStyle=C.paper; rr(40,560,1200,90,16); ctx.fill(); ctx.strokeStyle=C.line; ctx.stroke();
+  ctx.fillStyle=C.mute; ctx.font=`400 24px ${SANS}`; ctx.fillText('Reply to Claude…',70,614);
+}
+
+function drawBand(t,s){
+  const x0=40,y0=372;
+  ctx.fillStyle='rgba(31,30,29,.025)'; rr(x0,y0,1200,170,16); ctx.fill();
+  const ratio=s.ctx/START, adv=advice(ratio);
+  // CONTEXT
+  ctx.fillStyle=C.mute; ctx.font=`600 17px ${SANS}`; ctx.fillText('C O N T E X T',x0+30,y0+42);
+  ctx.fillStyle=C.ink; ctx.font=`600 56px ${MONO}`; ctx.fillText(fmtK(s.ctx),x0+28,y0+104);
+  ctx.fillStyle=C.mute; ctx.font=`400 20px ${SANS}`; ctx.fillText('start 80K',x0+30,y0+140);
+  // gauge
+  const gx=x0+250, gy=y0+62, gw=520;
+  ctx.fillStyle=C.track; rr(gx,gy,gw,18,9); ctx.fill();
+  const fill=Math.max(6,Math.min(1,ratio/4)*gw);
+  ctx.fillStyle=adv.tone; rr(gx,gy,fill,18,9); ctx.fill();
+  ctx.font=`500 17px ${SANS}`;
+  for(const k of [1,2,3]){const x=gx+k/4*gw; ctx.strokeStyle='rgba(31,30,29,.28)'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,gy-6); ctx.lineTo(x,gy+24); ctx.stroke(); ctx.fillStyle=C.mute; ctx.fillText(`${k}×`,x-10,gy-14)}
+  ctx.fillStyle=adv.tone; ctx.font=`600 22px ${SANS}`; ctx.fillText(adv.text,gx,gy+66);
+  // cache
+  const rx=x0+830;
+  ctx.strokeStyle=C.line; ctx.beginPath(); ctx.moveTo(rx-26,y0+24); ctx.lineTo(rx-26,y0+146); ctx.stroke();
+  ctx.fillStyle=C.mute; ctx.font=`600 15px ${SANS}`; ctx.fillText('CACHE READ',rx,y0+42);
+  ctx.fillStyle=C.ink; ctx.font=`600 30px ${MONO}`; ctx.fillText(s.read,rx,y0+84);
+  // button
+  const bx=rx, by=y0+104, bw=330, bh=46, k=s.pressK;
+  ctx.save(); ctx.translate(bx+bw/2,by+bh/2); ctx.scale(k,k);
+  ctx.fillStyle=s.pressed?'#f0eee6':C.card; rr(-bw/2,-bh/2,bw,bh,10); ctx.fill();
+  ctx.strokeStyle='rgba(31,30,29,.32)'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle=C.ink; ctx.font=`600 21px ${SANS}`; ctx.textAlign='center'; ctx.fillText(s.btn,0,8); ctx.textAlign='left';
+  ctx.restore();
+  s.btnCenter=[bx+bw/2,by+bh/2];
+}
+
+// ---------- scenes ----------
+function drawHook(t){
+  // stacked call bars: each call re-reads everything so far
+  const a=1-E.in(seg(t,2.2,2.7));
+  ctx.globalAlpha=a;
+  ctx.fillStyle=C.ink; ctx.font=`700 72px ${SANS}`;
+  const words='Every model call re-reads'.split(' ');
+  let x=160;
+  words.forEach((w,i)=>{const p=E.out(seg(t,0.1+i*0.07,0.5+i*0.07)); ctx.globalAlpha=a*p; ctx.fillText(w,x,250+(1-p)*24); x+=ctx.measureText(w+' ').width});
+  const p2=E.out(seg(t,0.55,0.95)); ctx.globalAlpha=a*p2; ctx.fillStyle=C.accent; ctx.fillText('your whole chat.',160,340+(1-p2)*24);
+  // bars
+  for(let i=0;i<9;i++){
+    const ti=0.7+i*0.16; if(seg(t,ti,ti+0.35)<=0) continue; const p=E.back(seg(t,ti,ti+0.35));
+    const y=470+i*52, w=(150+i*150)*p;
+    ctx.globalAlpha=a; ctx.fillStyle=i<8?'rgba(31,30,29,.10)':'rgba(198,40,40,.18)';
+    rr(160,y,w,34,8); ctx.fill();
+    ctx.fillStyle=C.mute; ctx.font=`500 20px ${MONO}`; ctx.fillText(`call ${i+1}`,180,y+24);
+    ctx.fillStyle=C.ink; ctx.globalAlpha=a*p; ctx.font=`600 20px ${MONO}`; ctx.fillText(`${fmtK(START+i*24000)} re-read`,180+w,y+24);
+  }
+  ctx.globalAlpha=1;
+}
+
+function windowState(t,which){
+  if(which==='A'){
+    const c=ctxA(t);
+    const lines=Math.round(lerp(2,7,seg(t,3.4,7.0)));
+    const read=lerp(0.4,5.9,E.inOut(seg(t,3.4,7.0)));
+    const pressK= t<7.85?1: t<8.0? lerp(1,0.95,seg(t,7.85,7.95)) : lerp(0.95,1,E.back(seg(t,7.95,8.25)));
+    return {title:'Long session',ctx:c,lines,read:`${read.toFixed(1)}M`,pressK,pressed:t>7.9,btn:t>7.92?'Writing…':'Handover + new session'};
+  }
+  return {title:'New session · from handover note',ctx:START,lines:1,read:'0.1M',pressK:1,pressed:false,btn:'Handover + new session'};
+}
+
+function drawCursor(x,y,down){
+  ctx.save(); ctx.translate(x,y); const k=down?0.9:1; ctx.scale(k,k);
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(0,34); ctx.lineTo(9,26); ctx.lineTo(16,41); ctx.lineTo(22,38); ctx.lineTo(15,24); ctx.lineTo(26,24); ctx.closePath();
+  ctx.fillStyle=C.ink; ctx.fill(); ctx.strokeStyle='#fff'; ctx.lineWidth=2.5; ctx.stroke(); ctx.restore();
+}
+
+function draw(t){
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.fillStyle=C.paper; ctx.fillRect(0,0,W,H);
+  // back layer: drifting grid
+  ctx.drawImage(grid,-((t*9)%40),-((t*5)%40));
+
+  if(t<2.7) drawHook(t);
+
+  // camera for the windows
+  const inP=E.out(seg(t,2.7,3.4));
+  const outP=E.inOut(seg(t,10.1,10.9));
+  const scale=lerp(1.12,1.0,E.inOut(seg(t,3.4,7.6)))*lerp(1,0.62,outP);
+  const cx=W/2, cy=lerp(H/2+20,330,outP);
+  const breath=Math.sin(t*1.3)*3;
+  // A slides out, B slides in
+  const swap=E.inOut(seg(t,8.5,9.3));
+  const wins=[];
+  if(t>=2.7 && swap<1) wins.push(['A',lerp(0,-1500,swap),1-swap*0.6]);
+  if(swap>0) wins.push(['B',lerp(1500,0,swap),1]);
+  let btnPos=null;
+  for(const [id,dx,al] of wins){
+    const s=windowState(t,id);
+    ctx.save(); ctx.globalAlpha=al*(id==='A'?inP:1);
+    ctx.translate(cx+dx,cy+(1-inP)*60+breath); ctx.scale(scale,scale); ctx.translate(-640,-340);
+    drawWindow(t,s);
+    if(id==='A'){const m=ctx.getTransform(); btnPos=[m.a*s.btnCenter[0]+m.e, m.d*s.btnCenter[1]+m.f]}
+    ctx.restore();
+  }
+
+  // front layer: caption above window during the climb
+  const capA=seg(t,3.6,4.0)*(1-seg(t,6.9,7.2));
+  if(capA>0){ctx.globalAlpha=capA; ctx.fillStyle=C.ink; ctx.font=`600 40px ${SANS}`; ctx.textAlign='center';
+    ctx.fillText('context-band shows what every call re-reads',W/2,92); ctx.textAlign='left'; ctx.globalAlpha=1}
+  const capB=seg(t,7.1,7.4)*(1-seg(t,8.4,8.6));
+  if(capB>0){ctx.globalAlpha=capB; ctx.fillStyle=C.ink; ctx.font=`600 40px ${SANS}`; ctx.textAlign='center';
+    ctx.fillText('…and moves you to a clean session in one press',W/2,92); ctx.textAlign='left'; ctx.globalAlpha=1}
+  const capC=seg(t,9.2,9.5)*(1-seg(t,10.0,10.2));
+  if(capC>0){ctx.globalAlpha=capC; ctx.fillStyle=C.ok; ctx.font=`600 40px ${SANS}`; ctx.textAlign='center';
+    ctx.fillText('Back to 80K, with a handover note',W/2,92); ctx.textAlign='left'; ctx.globalAlpha=1}
+
+  // cursor
+  if(btnPos && t>6.9 && t<8.6){
+    const p=E.inOut(seg(t,7.0,7.8));
+    const x=lerp(W-260,btnPos[0]+40,p), y=lerp(H-120,btnPos[1]+4,p);
+    ctx.globalAlpha=seg(t,6.9,7.1)*(1-seg(t,8.4,8.6));
+    if(t>7.9&&t<8.4){const r=E.out(seg(t,7.9,8.4)); ctx.strokeStyle=`rgba(201,100,66,${0.5*(1-r)})`; ctx.lineWidth=4; ctx.beginPath(); ctx.arc(x,y,20+r*60,0,6.283); ctx.stroke()}
+    drawCursor(x,y,t>7.85&&t<8.05); ctx.globalAlpha=1;
+  }
+  // toast
+  const tp=E.back(seg(t,8.1,8.45))*(1-E.in(seg(t,9.6,9.9)));
+  if(tp>0){ctx.globalAlpha=clamp(tp); const ty=lerp(H+40,H-120,clamp(tp));
+    ctx.fillStyle=C.ink; rr(W/2-430,ty,860,64,14); ctx.fill();
+    ctx.fillStyle='#fff'; ctx.font=`500 24px ${SANS}`; ctx.textAlign='center'; ctx.fillText('Handover note written · opening a clean session',W/2,ty+41); ctx.textAlign='left'; ctx.globalAlpha=1}
+
+  // end card
+  if(t>10.4){
+    const lines=[
+      {y:740,txt:'8 real handovers: ~48% less input cost',font:`700 54px ${SANS}`,col:C.ink,at:10.6},
+      {y:796,txt:'(estimate from session transcripts; output not counted)',font:`400 26px ${SANS}`,col:C.mute,at:10.9},
+      {y:900,txt:'context-band · a free Claude Code mod',font:`600 38px ${SANS}`,col:C.ink,at:11.4},
+      {y:960,txt:'github.com/emrecpn/context-band',font:`600 38px ${MONO}`,col:C.accent,at:11.7},
+    ];
+    ctx.textAlign='center';
+    for(const l of lines){const p=E.out(seg(t,l.at,l.at+0.45)); if(p<=0) continue; ctx.globalAlpha=p; ctx.fillStyle=l.col; ctx.font=l.font; ctx.fillText(l.txt,W/2,l.y+(1-p)*20)}
+    ctx.textAlign='left'; ctx.globalAlpha=1;
+  }
+}
+
+window.__meta={W,H,FPS,DURATION};
+window.__draw=draw;
+const RENDER=new URLSearchParams(location.search).has('render');
+document.fonts.ready.then(()=>{
+  window.__ready=true;
+  if(RENDER){draw(0);return}
+  let t0=null; function loop(now){if(t0===null)t0=now; draw(((now-t0)/1000)%DURATION); requestAnimationFrame(loop)} requestAnimationFrame(loop);
+});
+</script></body></html>
