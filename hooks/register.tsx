@@ -327,9 +327,10 @@ export const register: Register = on => {
     const r = ratio.toFixed(1)
     // n counts model calls; one message of the user's makes several (tool calls), so it is shown in
     // messages at this session's own calls-per-message rate.
+    // Past 20 messages the number says nothing more than "keep going", so it is left out.
     const perMsg = b.prompts > 0 && b.messages > b.prompts ? b.messages / b.prompts : 1
     const msgs = Math.max(1, Math.ceil(n / perMsg))
-    const left = Number.isFinite(n) ? ` · pays off if ${msgs}+ more message${msgs === 1 ? '' : 's'}` : ''
+    const left = Number.isFinite(n) && msgs <= 20 ? ` · pays off if ${msgs}+ more message${msgs === 1 ? '' : 's'}` : ''
     // The tone follows the messages, not the ratio: with many calls per message even 2× pays off quickly.
     const advice =
       Number.isFinite(n) && msgs <= 2

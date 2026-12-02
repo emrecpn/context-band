@@ -1,6 +1,6 @@
 {
   "name": "context-band",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "A band showing how much context every turn re-reads, and a button that writes a handover note and opens a clean session",
   "author": {
     "name": "emrecpn"
