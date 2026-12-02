@@ -41,16 +41,35 @@ These are **model calls**, not messages. The band converts them to messages with
 
 Output tokens are left out of this estimate.
 
-## Measured example
+## Measured savings
 
-Two real handovers in a long animation-production session (input side only, in base-input-token equivalents):
+Eight real handovers over two days (Dec 1–2, 2026), across a few long media-production projects. Each new session started at about 80K tokens.
 
-| Handover | Context → start | Calls after | Net saving |
-|---|---|---|---|
-| 1 | 352K → 80K (4.4×) | 93 | 55% |
-| 2 | 268K → 80K (3.3×) | 80 | 51% |
+| Old context → start | Calls after | Spent | Staying (estimated) | Net saving (estimated) |
+|---|---|---|---|---|
+| 352K (4.4×) | 93 | 2.40M | 5.37M | 2.94M (55%) |
+| 268K (3.3×) | 121 | 3.75M | 7.02M | 3.25M (46%) |
+| 305K (3.8×) | 500 | 13.98M | 26.02M | 12.01M (46%) |
+| 362K (4.5×) | 83 | 1.92M | 5.26M | 3.30M (63%) |
+| 223K (2.8×) | 56 | 1.07M | 2.08M | 0.98M (47%) |
+| 170K (2.1×) | 92 | 2.10M | 3.20M | 1.08M (34%) |
+| 318K (4.0×) | 63 | 1.33M | 3.21M | 1.85M (58%) |
+| 265K (3.3×) | 32 | 0.76M | 1.28M | 0.50M (39%) |
+| **Total** | **1,040** | **27.3M** | **53.4M** | **~25.9M (48%)** |
 
-"Net saving" compares the same calls run in the old session: each would have read the extra context at 0.1×, or rewritten it at 2× where the cache had lapsed. The note's own read is subtracted. It is shown as a share of what staying would have cost.
+Figures are base-input-token equivalents: input 1×, cache read 0.1×, 1-hour cache write 2×.
+
+**What is measured and what is estimated.** "Spent" is measured: every call's usage, taken from the transcripts. "Staying" is an estimate. It runs the same calls in the old session, each reading the extra context at 0.1×, or rewriting it at 2× where the cache had lapsed. The cost of the handover note is subtracted from the saving.
+
+Read the saving as an upper-end figure. In the old session the work might have gone differently, and compacting would have lowered its cost. Output tokens are left out.
+
+One thing the numbers showed: when a handover note was written but the work stayed in the old session, nothing was saved. In one project that happened twice, for 361 calls at an average context of 227K.
+
+To check your own handovers:
+
+```bash
+python3 tools/estimate_savings.py ~/.claude/projects/<project>/<old-id>.jsonl ~/.claude/projects/<project>/<new-id>.jsonl
+```
 
 ## The button
 
