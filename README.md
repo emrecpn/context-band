@@ -77,6 +77,8 @@ python3 tools/estimate_savings.py ~/.claude/projects/<project>/<old-id>.jsonl ~/
 
 **Handover + new session** asks the model, in a side call that adds nothing to your transcript, to write a handover note (status, decisions, open tasks, files, pitfalls) to `<project>/handover-notes/`. It then asks Claude to open a clean session that starts from the note. Scheduled tasks of the session are listed in the note, recreated in the new session and removed from the old one (covered by tests, not yet tried on a live press).
 
+The old session puts the new one on screen. At the end of its first turn the new session detaches itself from the old one and pins itself to the top of the sidebar. This matters: a side session wakes the session that started it every time it ends a turn, scheduled turns included, so a nested chain of handovers would re-read every old context on each tick.
+
 Pressing the button is the approval; it asks no question. On the desktop app, a session started by another session may get a **Start** card instead of opening by itself: the app only starts sessions on the user's own words there.
 
 ## Install

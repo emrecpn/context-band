@@ -160,7 +160,11 @@ async function linkedIds($: EngineInterface): Promise<string[] | undefined> {
   return [...new Set(r.content.map(c => ('text' in c ? c.text : '')).join('\n').match(SESSION_ID) ?? [])]
 }
 
-const NO_DETACH = 'Do not detach the new session (no detach_session) and do not move anything in the sidebar: it stays under this session and pins stay as they are.'
+// A side session's every turn wakes the session that started it (scheduled turns too), so the new session
+// leaves this one's tree. The old session puts it on screen; the new one detaches and pins itself at the end
+// of its first turn (late enough for moveCrons below to still see it among the linked sessions).
+const NO_DETACH = 'After start_session returns, call open_session_in with its session_id and target "focus" so the user lands on the new session. Do not detach it, move it or change any pin yourself: the new session does that.'
+const SELF_DETACH = ' As the very last step of this first turn, right before your final reply, call detach_session with "self" and then set_pinned with "self" and true: a side session wakes the session that opened it on every turn, and the pin keeps this one at the top of the sidebar.'
 
 async function handover($: EngineInterface, surface: Surface) {
   await update($, band, x => ({ ...EMPTY, ...x, busy: true, note: 'Writing the handover note…' }))
@@ -191,7 +195,7 @@ async function handover($: EngineInterface, surface: Surface) {
       // No turn has run since the mod loaded (a restart or /reload-plugins), so there is nothing to fork:
       // one message asks Claude to write the note and open the session. Pressing the button is the approval.
       const path = `${cwd}/handover-notes/${time}-handover.md`
-      const starter = `Read the handover note and continue from it: \`${path}\`.${cronAsk(jobs.length)} Summarize the note briefly, then start on the first item under "Open tasks".`
+      const starter = `Read the handover note and continue from it: \`${path}\`.${cronAsk(jobs.length)} Summarize the note briefly, then start on the first item under "Open tasks".${SELF_DETACH}`
       const ask = `Write a handover note for a clean session to \`${path}\`. First line "# <title: at most 50 characters, starting with the topic name>", then "Previous session: ${await $.session.id()}", then these headings: Status; Decisions made; Open tasks (next step first); Relevant files (full paths); Watch out (pitfalls, the user's preferences). Only what was verified in this session, uncertain things marked "unverified", at most 60 lines, in this conversation's language.${cronSection === '' ? '' : ` Append this section verbatim at the end:\n${cronSection}\n`} Then open a clean session with it: start_session (initiation "user_asked", context "fresh", use_worktree false, title = the note's title, prompt: "${starter.replace(/"/g, "'")}"). ${NO_DETACH} Do nothing else; answer briefly.`
       await remember()
       const sent = await $.prompt.submit({ text: ask }).then(() => true).catch(() => false)
@@ -210,7 +214,7 @@ async function handover($: EngineInterface, surface: Surface) {
     const path = `${cwd}/handover-notes/${time}-${slug || 'handover'}.md`
     await $.fs.write(path, `# ${title}\n\nPrevious session: ${await $.session.id()}\n\n${body}\n${cronSection}`)
 
-    const starter = `Read the handover note and continue from it: \`${path}\`.${cronAsk(jobs.length)} Summarize the note briefly, then start on the first item under "Open tasks".`
+    const starter = `Read the handover note and continue from it: \`${path}\`.${cronAsk(jobs.length)} Summarize the note briefly, then start on the first item under "Open tasks".${SELF_DETACH}`
     // Kept on the clipboard as a fallback. The desktop surface can refuse the copy (seen 2026-12-01): then macOS pbcopy.
     const viaUi = await $.ui.copy({ text: starter, surface }).catch(() => ({ isCopied: false as const }))
     const copied = viaUi.isCopied
@@ -235,12 +239,13 @@ async function handover($: EngineInterface, surface: Surface) {
 async function moveCrons($: EngineInterface) {
   const pending = (await load($)).pendingMove
   if (pending === null) return
-  await update($, band, x => ({ ...x, pendingMove: null }))
   const now = await linkedIds($)
   if (now === undefined || !now.some(id => !pending.known.includes(id))) {
-    await update($, band, x => ({ ...x, note: `${x.note} · new session not seen: ${pending.ids.length} scheduled tasks left here` }))
+    // Not opened yet (a Start card waits for the user): kept, and checked again after the next turn.
+    await update($, band, x => ({ ...x, note: `${x.note.split(' · new session not seen')[0]} · new session not seen yet: ${pending.ids.length} scheduled tasks kept here until it is` }))
     return
   }
+  await update($, band, x => ({ ...x, pendingMove: null }))
   let deleted = 0
   for (const id of pending.ids) {
     const r = await $.tool.call({ tool: 'CronDelete', id }).catch(() => undefined)

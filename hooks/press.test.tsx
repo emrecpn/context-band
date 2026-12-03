@@ -43,7 +43,7 @@ test('a press writes the note and sends the open request once', async ($, on) =>
   await ui.unmount()
 })
 
-test('scheduled tasks go into the note and are deleted here once the new session is seen', async ($, on) => {
+test('scheduled tasks go into the note, wait while the new session is not open yet, and are deleted once it is', async ($, on) => {
   const log = engine(on, 'open')
   const deleted: string[] = []
   on('turn.complete', () => ({ text: '' }))
@@ -58,7 +58,7 @@ test('scheduled tasks go into the note and are deleted here once the new session
   let listCalls = 0
   on('mcp.call', () => {
     listCalls += 1
-    const text = listCalls === 1 ? '[]' : '[{"sessionId": "local_11111111-2222-3333-4444-555555555555"}]'
+    const text = listCalls <= 2 ? '[]' : '[{"sessionId": "local_11111111-2222-3333-4444-555555555555"}]'
     return { value: { content: [{ type: 'text', text }], isError: false } }
   })
   const ui = await $.ui.mount({ ...ABOVE, surface: 'desktop' } as never)
@@ -66,7 +66,10 @@ test('scheduled tasks go into the note and are deleted here once the new session
   expect(log.writes[0]).toContain('## Moved scheduled tasks')
   expect(log.writes[0]).toContain('check the queue')
   expect(deleted.length).toBe(0)
-  await $.turn.complete({ answer: 'opened', durationMs: 1, isAborted: false, turnId: 't', reason: 'end_turn' } as never)
+  await $.turn.complete({ answer: 'proposed', durationMs: 1, isAborted: false, turnId: 't1', reason: 'end_turn' } as never)
+  await new Promise(r => setTimeout(r, 50))
+  expect(deleted.length).toBe(0)
+  await $.turn.complete({ answer: 'opened', durationMs: 1, isAborted: false, turnId: 't2', reason: 'end_turn' } as never)
   await new Promise(r => setTimeout(r, 50))
   expect(deleted).toEqual(['c1'])
   await ui.unmount()
